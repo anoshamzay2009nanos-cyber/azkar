@@ -1,318 +1,215 @@
 (function () {
-  var D = window.AZKAR;
+  var D = window.AZKAR, M = D.meta;
   var app = document.getElementById('app');
+  var au = document.getElementById('au');
+  var chapters = {}, cats = {};
+  D.chapters.forEach(function (c) { chapters[c.n] = c; });
+  D.categories.forEach(function (c) { cats[c.k] = c; });
 
-  var AR = function (n) {
-    return String(n).replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[+d]; });
-  };
+  var theme = localStorage.getItem('azkar-theme') || 'light';
+  document.documentElement.setAttribute('data-theme', theme);
+  var counts = {};
+  var queue = [], qi = 0, cur = null, playing = false, view = null;
 
-  /* ---------- storage ---------- */
-  function read(key, fallback) {
-    try { var v = localStorage.getItem(key); return v === null ? fallback : v; }
-    catch (e) { return fallback; }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function ar(n) { return String(n).replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; }); }
+  function itemsOf(key) {
+    var out = [];
+    cats[key].chapters.forEach(function (n) { chapters[n].items.forEach(function (it) { out.push(it); }); });
+    return out;
   }
-  function write(key, value) {
-    try { localStorage.setItem(key, value); } catch (e) {}
+  function parse() {
+    var h = location.hash.slice(1) || '/';
+    var p = h.split('?');
+    return { path: p[0] || '/', q: new URLSearchParams(p[1] || '') };
   }
-  function getCounts() {
-    try { return JSON.parse(read('azkar.counts', '{}')) || {}; } catch (e) { return {}; }
-  }
-  function setCounts(c) { write('azkar.counts', JSON.stringify(c)); }
-
-  /* ---------- search normalisation ---------- */
-  function norm(s) {
-    return s
-      .replace(/[\u064B-\u0652\u0670\u0640\u06D6-\u06ED]/g, '')
-      .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
-      .replace(/\u0649/g, '\u064A')
-      .replace(/\u0629/g, '\u0647')
-      .replace(/[\uFD3E\uFD3F]/g, ' ')
-      .replace(/[^\w\u0600-\u06FF ]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-  }
-
-  /* ---------- indexes ---------- */
-  var chapters = {};
-  var items = {};
-  var catOfChapter = {};
-
-  D.chapters.forEach(function (ch) {
-    chapters[ch.n] = ch;
-    ch.items.forEach(function (it) {
-      it.chapter = ch;
-      it.s = norm(it.text);
-      items[it.id] = it;
-    });
-  });
-  D.categories.forEach(function (cat) {
-    cat.chapters.forEach(function (n) { catOfChapter[n] = cat; });
-  });
-
-  /* ---------- helpers ---------- */
-  function esc(s) {
-    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-  function catByKey(k) {
-    for (var i = 0; i < D.categories.length; i++) {
-      if (D.categories[i].k === k) { return D.categories[i]; }
-    }
-    return null;
-  }
-  function countText(done, total) {
-    if (done >= total) { return 'تم ✓'; }
-    return AR(done) + ' من ' + AR(total);
-  }
-  function counterHTML(it) {
-    var done = (getCounts()[it.id] || 0) >= it.repeat;
-    return '<div class="counter' + (done ? ' done' : '') + '" data-id="' + it.id + '" data-total="' + it.repeat + '">' +
-      '<button type="button" class="count-btn">عدّ</button>' +
-      '<span class="count-state" aria-live="polite">' + countText(done ? it.repeat : (getCounts()[it.id] || 0), it.repeat) + '</span>' +
-      '<button type="button" class="ghost-btn reset-btn">تصفير</button>' +
-      '</div>';
-  }
-  function dhikrCard(it) {
-    var badge = it.repeat > 1 ? '<span class="badge">تُقال ' + AR(it.repeat) + ' مرات</span>' : '';
-    var tag = '';
-    if (it.tag === 'm') { tag = '<span class="tag">صباح</span>'; }
-    if (it.tag === 'e') { tag = '<span class="tag">مساء</span>'; }
-    if (it.tag === 'b' && it.chapter && it.chapter.n === 27) { tag = '<span class="tag">صباح ومساء</span>'; }
-    var ref = it.ref
-      ? '<p class="ref"><span class="ref-label">المصدر</span><span class="ref-text" dir="ltr">' + esc(it.ref) + '</span></p>'
-      : '<p class="ref"><span class="ref-label">المصدر</span><span class="ref-text">المرجع مش مذكور في النسخة المنشورة من المصدر لهذا الذكر.</span></p>';
-    return '<article class="dhikr" id="d' + it.id + '">' +
-      '<p class="dhikr-text">' + esc(it.text) + '</p>' +
-      '<div class="dhikr-bar">' + badge + tag +
-        '<button type="button" class="ghost-btn copy-btn" data-id="' + it.id + '">نسخ</button>' +
-      '</div>' +
-      counterHTML(it) +
-      ref +
-      '</article>';
+  function setTheme(t) {
+    theme = t;
+    document.documentElement.setAttribute('data-theme', t);
+    localStorage.setItem('azkar-theme', t);
+    var b = document.getElementById('theme');
+    if (b) b.textContent = t === 'dark' ? 'نهاري' : 'ليلي';
+    var meta = document.querySelector('meta[name=theme-color]');
+    if (meta) meta.setAttribute('content', t === 'dark' ? '#0F1211' : '#FAF8F3');
   }
 
-  /* ---------- views ---------- */
-  function renderHome() {
-    var cats = D.categories.map(function (c) {
-      return '<a class="cat" href="#/k/' + c.k + '">' +
-        '<span class="cat-title">' + esc(c.t) + '</span>' +
-        '<span class="cat-sub">' + esc(c.sub) + '</span>' +
-        '<span class="cat-count">' + AR(c.count) + ' ذكر</span>' +
-        '</a>';
+  function header() {
+    return '<header class="top"><div class="brand">أذكار</div>' +
+      '<button class="pill" id="theme">' + (theme === 'dark' ? 'نهاري' : 'ليلي') + '</button></header>';
+  }
+
+  function home() {
+    var m = D.categories[0];
+    var rows = D.categories.slice(1).map(function (c) {
+      return '<a class="row" href="#/k/' + c.k + '"><div><div class="t">' + esc(c.t) + '</div>' +
+        '<div class="c">' + ar(c.count) + ' ذكر' + (c.acount ? ' · ' + ar(c.acount) + ' بصوت' : '') + '</div></div>' +
+        '<div class="ch">‹</div></a>';
     }).join('');
+    app.innerHTML = '<div class="wrap">' + header() +
+      '<div class="sub">اختر القسم الذي تريده</div>' +
+      '<a class="hero" href="#/k/' + m.k + '"><div><div class="t">' + esc(m.t) + '</div>' +
+      '<div class="c">' + ar(m.count) + ' ذكر · ' + ar(m.acount) + ' بصوت</div></div><div class="go">ابدأ</div></a>' +
+      '<div class="list">' + rows + '</div>' +
+      '<a class="row searchrow" href="#/search"><div class="t">ابحث في الأذكار</div><div class="ch">‹</div></a>' +
+      '<a class="creditslink" href="#/credits">المصادر والتراخيص</a></div>';
+    bindTheme();
+  }
 
-    app.innerHTML =
-      '<section class="hero">' +
-        '<h1>اختار القسم اللي انت فيه</h1>' +
-        '<p>' + AR(D.chapterCount) + ' بابًا و' + AR(D.itemCount) + ' ذكرًا من حصن المسلم، بالنص والمرجع وعدد التكرار.</p>' +
-      '</section>' +
-      '<div class="search-box"><input type="search" id="q" placeholder="ابحث في نص الأذكار" autocomplete="off"></div>' +
-      '<div id="results"></div>' +
-      '<div class="cats" id="cats">' + cats + '</div>' +
-      '<a class="all-link" href="#/all">فهرس الأبواب كلها (' + AR(D.chapterCount) + ' باب)</a>';
+  function dhikr(key, i) {
+    var list = itemsOf(key), c = cats[key];
+    if (i < 0) i = 0;
+    if (i > list.length - 1) i = list.length - 1;
+    var it = list[i];
+    var n = counts[it.id] || 0;
+    var rep = it.repeat || 1;
+    var done = n >= rep;
+    var pct = Math.round(((i + 1) / list.length) * 100);
+    var listen = it.audio ? '<button class="listen" id="listen">استمع</button>' : '';
+    app.innerHTML = '<div class="dh">' +
+      '<header class="top"><button class="back" id="back">‹ رجوع</button>' +
+      '<div class="hgroup"><div class="cat">' + esc(c.t) + '</div>' + listen + '</div></header>' +
+      '<div class="prog"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="pos">' + ar(i + 1) + ' من ' + ar(list.length) + '</div>' +
+      '<main><div class="txt">' + esc(it.text) + '</div></main>' +
+      '<div class="bar">' +
+      '<button class="nav" id="prev"' + (i === 0 ? ' disabled' : '') + '>›</button>' +
+      '<button class="bigbtn' + (done ? ' done' : '') + '" id="count">' +
+      (done ? 'تم ✓' : 'عدّ<em>' + ar(n) + ' من ' + ar(rep) + '</em>') + '</button>' +
+      '<button class="nav" id="next"' + (i === list.length - 1 ? ' disabled' : '') + '>‹</button>' +
+      '</div></div>';
+    bindTheme();
+    var back = document.getElementById('back');
+    back.onclick = function () { location.hash = '#/'; };
+    var prev = document.getElementById('prev'), next = document.getElementById('next');
+    prev.onclick = function () { if (i > 0) location.hash = '#/k/' + key + '?i=' + (i - 1); };
+    next.onclick = function () { if (i < list.length - 1) location.hash = '#/k/' + key + '?i=' + (i + 1); };
+    document.getElementById('count').onclick = function () {
+      var cur2 = counts[it.id] || 0;
+      if (cur2 >= rep) { counts[it.id] = 0; } else { counts[it.id] = cur2 + 1; }
+      dhikr(key, i);
+    };
+    var lb = document.getElementById('listen');
+    if (lb) {
+      lb.onclick = function () {
+        if (cur === it.id && playing) { stopAudio(); return; }
+        play(it);
+      };
+      if (cur === it.id && playing) lb.textContent = 'إيقاف';
+    }
+    view = { kind: 'dhikr', key: key, i: i };
+  }
 
-    var input = document.getElementById('q');
-    var results = document.getElementById('results');
-    var catsEl = document.getElementById('cats');
-    input.addEventListener('input', function () {
-      var q = norm(input.value);
-      if (q.length < 2) {
-        results.innerHTML = '';
-        catsEl.style.display = '';
-        return;
-      }
-      catsEl.style.display = 'none';
-      var hits = [];
-      var count = 0;
+  function search(q) {
+    q = (q || '').trim();
+    var hits = [];
+    if (q.length > 1) {
+      var needle = q.replace(/[\u064B-\u0652\u0670\u06D6-\u06ED]/g, '');
       D.chapters.forEach(function (ch) {
         ch.items.forEach(function (it) {
-          if (count < 40 && it.s.indexOf(q) !== -1) {
-            count++;
-            var cat = catOfChapter[ch.n];
-            hits.push('<a class="result" href="#/k/' + cat.k + '/' + it.id + '">' +
-              '<span class="result-ch">' + esc(cat.t) + ' · ' + esc(ch.title) + '</span>' +
-              '<span class="result-text">' + esc(it.text.slice(0, 130)) + (it.text.length > 130 ? '…' : '') + '</span></a>');
-          }
+          var t = it.text.replace(/[\u064B-\u0652\u0670\u06D6-\u06ED]/g, '');
+          if (t.indexOf(needle) > -1) hits.push({ it: it, ch: ch });
         });
       });
-      results.innerHTML = hits.length ? hits.join('') : '<p class="hint">مفيش نتائج للبحث ده.</p>';
-    });
-  }
-
-  function renderAllChapters() {
-    var rows = D.chapters.map(function (ch) {
-      var cat = catOfChapter[ch.n];
-      return '<a class="result" href="#/c/' + ch.n + '">' +
-        '<span class="result-ch">' + esc(cat.t) + '</span>' +
-        '<span class="result-text" style="font-family:inherit;font-size:1rem">' + AR(ch.n) + '. ' + esc(ch.title) +
-        ' <span style="color:var(--muted);font-size:0.8rem">(' + AR(ch.items.length) + ')</span></span></a>';
+    }
+    var body = hits.slice(0, 60).map(function (h) {
+      var owner = D.categories.filter(function (c) { return c.chapters.indexOf(h.ch.n) > -1; })[0];
+      var idx = itemsOf(owner.k).findIndex(function (x) { return x.id === h.it.id; });
+      return '<a class="hit" href="#/k/' + owner.k + '?i=' + idx + '"><div class="t">' + esc(h.it.text) + '</div>' +
+        '<div class="m">' + esc(owner.t) + '</div></a>';
     }).join('');
-    app.innerHTML =
-      '<div class="head"><a class="back" href="#/">→ الأقسام</a><h1>فهرس الأبواب</h1>' +
-      '<p class="head-meta">' + AR(D.chapterCount) + ' بابًا بترتيب الكتاب</p></div>' + rows;
+    if (q.length > 1 && !hits.length) body = '<div class="empty">لا توجد نتيجة</div>';
+    app.innerHTML = '<div class="wrap">' + header() +
+      '<div class="sub">ابحث في الأذكار</div>' +
+      '<div class="searchbox"><input id="q" type="search" placeholder="اكتب كلمة" value="' + esc(q) + '" autofocus></div>' +
+      '<div id="hits">' + body + '</div></div>';
+    bindTheme();
+    var inp = document.getElementById('q');
+    var t;
+    inp.oninput = function () {
+      clearTimeout(t);
+      t = setTimeout(function () { location.hash = '#/search?q=' + encodeURIComponent(inp.value); }, 260);
+    };
   }
 
-  function renderCategory(key, focusId) {
-    var cat = catByKey(key);
-    if (!cat) { location.hash = '#/'; return; }
-    var filter = (key === 'morning') ? state.morning : 'all';
-    var body = '';
-    cat.chapters.forEach(function (n) {
-      var ch = chapters[n];
-      var list = ch.items.filter(function (it) {
-        if (filter === 'all' || !it.tag) { return true; }
-        if (filter === 'm') { return it.tag === 'm' || it.tag === 'b'; }
-        if (filter === 'e') { return it.tag === 'e' || it.tag === 'b'; }
-        return true;
-      });
-      if (!list.length) { return; }
-      if (cat.chapters.length > 1 && ch.title !== cat.t) {
-        body += '<div class="chapter-head"><h2>' + esc(ch.title) + '</h2><span>باب ' + AR(ch.n) + ' · ' + AR(list.length) + ' ذكر</span></div>';
-      }
-      body += list.map(dhikrCard).join('');
-    });
-
-    var filtersHTML = '';
-    if (key === 'morning') {
-      filtersHTML =
-        '<div class="filters" role="group" aria-label="وقت الذكر">' +
-          '<button type="button" data-filter="all" aria-pressed="' + (filter === 'all') + '">الكل</button>' +
-          '<button type="button" data-filter="m" aria-pressed="' + (filter === 'm') + '">الصباح</button>' +
-          '<button type="button" data-filter="e" aria-pressed="' + (filter === 'e') + '">المساء</button>' +
-        '</div>' +
-        '<p class="filter-note">الكتاب بيقول إن الأذكار دي تُقال في الصباح والمساء. الأذكار اللي في نصها «إذا أصبح» مكتوبة للصباح، واللي فيها «إذا أمسى» للمساء، والباقي بيتقال في الصباح والمساء.</p>';
-    }
-
-    app.innerHTML =
-      '<div class="head">' +
-        '<a class="back" href="#/">→ الأقسام</a>' +
-        '<h1>' + esc(cat.t) + '</h1>' +
-        '<p class="head-meta">' + AR(cat.count) + ' ذكر · ' + AR(cat.chapters.length) + ' باب</p>' +
-      '</div>' + filtersHTML + body;
-
-    if (focusId) {
-      var el = document.getElementById('d' + focusId);
-      if (el) {
-        el.classList.add('focus');
-        setTimeout(function () { el.scrollIntoView({ block: 'center' }); }, 60);
-      }
-    }
+  function credits() {
+    app.innerHTML = '<div class="wrap">' + header() +
+      '<div class="doc">' +
+      '<h2>المصادر والتراخيص</h2>' +
+      '<p class="muted">هذا الموقع مجاني، بلا إعلانات ولا تتبّع، وليس فيه أي تحقيق ربح.</p>' +
+      '<h2>نصوص الأذكار</h2>' +
+      '<p>من كتاب «حصن المسلم من أذكار الكتاب والسنة» للشيخ سعيد بن علي بن وهف القحطاني، والعدد الكلي ٢٦٧ ذكرًا في ١٣٢ بابًا.</p>' +
+      '<h2>تلاوة الأذكار</h2>' +
+      '<div class="lic"><b>محمد جمعة</b> — تسجيلات عبر موقع OpenDua<br>' +
+      '<span class="muted">الرخصة تسمح بإعادة نشر التسجيلات واستخدامها في التطبيقات والمواقع، وشرطها الوحيد ذكر المصدر.</span>' +
+      '<div class="ltr">Recitation by Muhammad Jumah for OpenDua.</div>' +
+      '<div class="ltr">Licensed CC BY 4.0 — https://opendua.org/licence/audio</div></div>' +
+      '<h2>تلاوة الآيات القرآنية</h2>' +
+      '<div class="lic"><b>الشيخ محمد صديق المنشاوي</b> — تسجيلات آية بآية عبر موقع EveryAyah<br>' +
+      '<span class="muted">الرخصة تسمح بالاستخدام غير التجاري مع ذكر المصدر، وهذا الموقع غير تجاري. بيان الرخصة محفوظ في نسخة أرشيفية من صفحة شروط الموقع تعود إلى ٢٠١٥، وقد تحقّقت منه عبر سجل التراخيص في quranor.</span>' +
+      '<div class="ltr">Ayah audio: EveryAyah.com</div>' +
+      '<div class="ltr">Licensed CC BY-NC 2.5 Canada — https://everyayah.com</div>' +
+      '<div class="ltr">Licence registry: https://www.quranor.com/sources/</div></div>' +
+      '<h2>الخط</h2>' +
+      '<p class="muted">خط أميري، مضمَّن داخل الموقع.</p>' +
+      '<div class="ltr">Amiri font — SIL Open Font License 1.1</div>' +
+      '<h2>ملاحظة</h2>' +
+      '<p class="muted">الصوت يُبَثّ من خوادم المصدر مباشرة ولا يُخزَّن داخل الموقع، فيحتاج الاتصال بالإنترنت للاستماع. بعض الأذكار ليس لها تسجيل متاح، ولا يظهر لها زر استماع.</p>' +
+      '<a class="creditslink" href="#/">رجوع</a>' +
+      '</div></div>';
+    bindTheme();
   }
 
-  function renderChapter(n) {
-    var ch = chapters[n];
-    if (!ch) { location.hash = '#/'; return; }
-    var cat = catOfChapter[n];
-    app.innerHTML =
-      '<div class="head">' +
-        '<a class="back" href="#/k/' + cat.k + '">→ ' + esc(cat.t) + '</a>' +
-        '<h1>' + esc(ch.title) + '</h1>' +
-        '<p class="head-meta">باب ' + AR(ch.n) + ' من ' + AR(D.chapterCount) + ' · ' + AR(ch.items.length) + ' ذكر</p>' +
-      '</div>' + ch.items.map(dhikrCard).join('');
+  function bindTheme() {
+    var b = document.getElementById('theme');
+    if (b) b.onclick = function () { setTheme(theme === 'dark' ? 'light' : 'dark'); };
   }
 
-  /* ---------- interactions ---------- */
-  var state = { morning: 'all' };
-
-  app.addEventListener('click', function (e) {
-    var t = e.target;
-    if (!t || !t.classList) { return; }
-
-    if (t.classList.contains('count-btn')) {
-      var box = t.parentNode;
-      var id = box.getAttribute('data-id');
-      var total = parseInt(box.getAttribute('data-total'), 10) || 1;
-      var counts = getCounts();
-      var cur = counts[id] || 0;
-      if (cur >= total) { return; }
-      counts[id] = cur + 1;
-      setCounts(counts);
-      box.querySelector('.count-state').textContent = countText(counts[id], total);
-      if (counts[id] >= total) { box.classList.add('done'); }
-      return;
-    }
-
-    if (t.classList.contains('reset-btn')) {
-      var box2 = t.parentNode;
-      var id2 = box2.getAttribute('data-id');
-      var total2 = parseInt(box2.getAttribute('data-total'), 10) || 1;
-      var counts2 = getCounts();
-      delete counts2[id2];
-      setCounts(counts2);
-      box2.classList.remove('done');
-      box2.querySelector('.count-state').textContent = countText(0, total2);
-      return;
-    }
-
-    if (t.classList.contains('copy-btn')) {
-      var item = items[t.getAttribute('data-id')];
-      if (!item) { return; }
-      var btn = t;
-      var label = btn.textContent;
-      var done = function () {
-        btn.textContent = 'تم النسخ';
-        setTimeout(function () { btn.textContent = label; }, 1500);
-      };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(item.text).then(done, function () { done(); });
-      } else {
-        var ta = document.createElement('textarea');
-        ta.value = item.text;
-        document.body.appendChild(ta);
-        ta.select();
-        try { document.execCommand('copy'); } catch (err) {}
-        document.body.removeChild(ta);
-        done();
-      }
-      return;
-    }
-
-    if (t.hasAttribute && t.hasAttribute('data-filter')) {
-      state.morning = t.getAttribute('data-filter');
-      var m = location.hash.match(/^#\/k\/morning(?:\/(\d+))?/);
-      renderCategory('morning', m && m[1] ? parseInt(m[1], 10) : null);
-    }
-  });
-
-  /* ---------- settings ---------- */
-  function applyFont(v) { document.documentElement.setAttribute('data-font', String(v)); }
-  function applyTheme(v) {
-    document.documentElement.setAttribute('data-theme', v === 'dark' ? 'dark' : 'light');
-    var btn = document.getElementById('theme-btn');
-    if (btn) { btn.textContent = v === 'dark' ? 'نهاري' : 'ليلي'; }
+  // audio
+  function play(it) {
+    if (!it.audio) return;
+    stopAudio();
+    cur = it.id;
+    queue = it.audio.f.map(function (f) { return (it.audio.t === 'm' ? M.ea : M.od) + f; });
+    qi = 0;
+    next();
   }
-
-  var font = parseInt(read('azkar.font', '2'), 10) || 2;
-  var theme = read('azkar.theme', 'light');
-  applyFont(font);
-  applyTheme(theme);
-
-  document.getElementById('font-inc').addEventListener('click', function () {
-    font = Math.min(3, font + 1); write('azkar.font', String(font)); applyFont(font);
+  function next() {
+    if (qi >= queue.length) { playing = false; sync(); return; }
+    au.src = queue[qi++];
+    var p = au.play();
+    if (p && p.then) p.then(function () { playing = true; sync(); }).catch(function () { playing = false; sync(); });
+    else { playing = true; sync(); }
+  }
+  function stopAudio() {
+    try { au.pause(); } catch (e) {}
+    au.removeAttribute('src');
+    au.load();
+    playing = false;
+    queue = [];
+    sync();
+  }
+  function sync() {
+    var lb = document.getElementById('listen');
+    if (lb) lb.textContent = (cur && playing) ? 'إيقاف' : 'استمع';
+  }
+  au.addEventListener('ended', function () {
+    if (qi < queue.length) next();
+    else { playing = false; sync(); }
   });
-  document.getElementById('font-dec').addEventListener('click', function () {
-    font = Math.max(1, font - 1); write('azkar.font', String(font)); applyFont(font);
-  });
-  document.getElementById('theme-btn').addEventListener('click', function () {
-    theme = theme === 'dark' ? 'light' : 'dark';
-    write('azkar.theme', theme); applyTheme(theme);
+  au.addEventListener('error', function () {
+    if (queue.length) { playing = false; sync(); }
   });
 
-  /* ---------- routing ---------- */
   function render() {
-    var h = location.hash || '#/';
+    var r = parse();
+    if (r.q.get('theme')) setTheme(r.q.get('theme'));
     var m;
-    if ((m = h.match(/^#\/k\/([a-z]+)(?:\/(\d+))?/))) {
-      renderCategory(m[1], m[2] ? parseInt(m[2], 10) : null);
-    } else if ((m = h.match(/^#\/c\/(\d+)/))) {
-      renderChapter(parseInt(m[1], 10));
-    } else if (h === '#/all') {
-      renderAllChapters();
-    } else {
-      renderHome();
-    }
-    if (!m || !m[2]) { window.scrollTo(0, 0); }
+    if (r.path === '/' || r.path === '') return home();
+    if ((m = r.path.match(/^\/k\/([a-z]+)$/))) return dhikr(m[1], parseInt(r.q.get('i') || '0', 10));
+    if (r.path === '/search') return search(r.q.get('q') || '');
+    if (r.path === '/credits') return credits();
+    home();
   }
-
-  window.addEventListener('hashchange', render);
+  window.addEventListener('hashchange', function () { stopAudio(); render(); });
   render();
 })();
