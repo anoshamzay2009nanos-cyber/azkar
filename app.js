@@ -1,36 +1,117 @@
 (function () {
-  var D = window.AZKAR, M = D.meta;
   var app = document.getElementById('app');
   var au = document.getElementById('au');
-  var chapters = {}, cats = {};
-  D.chapters.forEach(function (c) { chapters[c.n] = c; });
+  var IDX = window.AZKAR_INDEX;
+
+  /* fallback: an older cached index.html loads the single data.js bundle */
+  if (!IDX && window.AZKAR) {
+    var A = window.AZKAR;
+    IDX = { categories: A.categories, meta: A.meta };
+    window.AZKAR_CHUNKS = {};
+    A.categories.forEach(function (c) {
+      window.AZKAR_CHUNKS[c.k] = A.chapters.filter(function (ch) { return c.chapters.indexOf(ch.n) > -1; });
+    });
+  }
+
+  if (!IDX) {
+    fail('تعذر تحميل الموقع', 'تحقق من الاتصال ثم أعد المحاولة.');
+    return;
+  }
+
+  var D = { categories: IDX.categories, meta: IDX.meta };
+  var cats = {};
   D.categories.forEach(function (c) { cats[c.k] = c; });
 
-  var theme = localStorage.getItem('azkar-theme') || 'light';
+  var chapters = {};        // chapter number -> chapter (filled as chunks arrive)
+  var items = {};           // category key -> flat item list
+  var loading = {};         // category key -> Promise
+  var CHUNKS = window.AZKAR_CHUNKS || (window.AZKAR_CHUNKS = {});
+
+  var theme = 'light';
+  try { theme = localStorage.getItem('azkar-theme') || 'light'; } catch (e) {}
   document.documentElement.setAttribute('data-theme', theme);
+
   var counts = {};
-  var queue = [], qi = 0, cur = null, playing = false, view = null;
+  var queue = [], qi = 0, cur = null, playing = false;
+  var fontAsked = false;
 
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   function ar(n) { return String(n).replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; }); }
-  function itemsOf(key) {
-    var out = [];
-    cats[key].chapters.forEach(function (n) { chapters[n].items.forEach(function (it) { out.push(it); }); });
-    return out;
-  }
   function parse() {
     var h = location.hash.slice(1) || '/';
     var p = h.split('?');
     return { path: p[0] || '/', q: new URLSearchParams(p[1] || '') };
   }
+
+  /* ---------- loading states ---------- */
+  function placeholder(text, hint, retry) {
+    return '<div id="boot" role="status" aria-live="polite"><div class="spin"></div><div>' + esc(text) + '</div>' +
+      (hint ? '<div class="hint">' + esc(hint) + '</div>' : '') +
+      (retry ? '<button id="retry">إعادة المحاولة</button>' : '') + '</div>';
+  }
+  function fail(text, hint) {
+    app.innerHTML = placeholder(text, hint, true);
+    var b = document.getElementById('retry');
+    if (b) b.onclick = function () { location.reload(); };
+  }
+
+  /* ---------- data chunks ---------- */
+  function adopt(key, list) {
+    list.forEach(function (ch) {
+      chapters[ch.n] = ch;
+    });
+    items[key] = [];
+    cats[key].chapters.forEach(function (n) {
+      var ch = chapters[n];
+      if (ch) ch.items.forEach(function (it) { items[key].push(it); });
+    });
+  }
+  function loadChunk(key) {
+    if (items[key]) return Promise.resolve();
+    if (loading[key]) return loading[key];
+    loading[key] = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = 'data-c-' + key + '.js';
+      s.async = true;
+      s.onload = function () {
+        if (CHUNKS[key]) { adopt(key, CHUNKS[key]); resolve(); }
+        else { delete loading[key]; reject(new Error('empty chunk')); }
+      };
+      s.onerror = function () { delete loading[key]; reject(new Error('chunk failed')); };
+      document.head.appendChild(s);
+    });
+    return loading[key];
+  }
+  function loadAll() {
+    var jobs = D.categories.map(function (c) { return loadChunk(c.k); });
+    return Promise.all(jobs);
+  }
+  function allReady() {
+    return D.categories.every(function (c) { return !!items[c.k]; });
+  }
+
+  /* ---------- theme ---------- */
   function setTheme(t) {
     theme = t;
     document.documentElement.setAttribute('data-theme', t);
-    localStorage.setItem('azkar-theme', t);
+    try { localStorage.setItem('azkar-theme', t); } catch (e) {}
     var b = document.getElementById('theme');
     if (b) b.textContent = t === 'dark' ? 'نهاري' : 'ليلي';
     var meta = document.querySelector('meta[name=theme-color]');
     if (meta) meta.setAttribute('content', t === 'dark' ? '#0F1211' : '#FAF8F3');
+  }
+  function bindTheme() {
+    var b = document.getElementById('theme');
+    if (b) b.onclick = function () { setTheme(theme === 'dark' ? 'light' : 'dark'); };
+  }
+
+  /* ---------- font: swapped in after the text is already readable ---------- */
+  function askFont() {
+    if (fontAsked) return;
+    fontAsked = true;
+    setTimeout(function () {
+      document.documentElement.className += ' font-amiri';
+    }, 1200);
   }
 
   function header() {
@@ -38,25 +119,34 @@
       '<button class="pill" id="theme">' + (theme === 'dark' ? 'نهاري' : 'ليلي') + '</button></header>';
   }
 
+  /* ---------- views ---------- */
   function home() {
     var m = D.categories[0];
     var rows = D.categories.slice(1).map(function (c) {
-      return '<a class="row" href="#/k/' + c.k + '"><div><div class="t">' + esc(c.t) + '</div>' +
+      return '<a class="row" data-k="' + c.k + '" href="#/k/' + c.k + '"><div><div class="t">' + esc(c.t) + '</div>' +
         '<div class="c">' + ar(c.count) + ' ذكر' + (c.acount ? ' · ' + ar(c.acount) + ' بصوت' : '') + '</div></div>' +
         '<div class="ch">‹</div></a>';
     }).join('');
     app.innerHTML = '<div class="wrap">' + header() +
       '<div class="sub">اختر القسم الذي تريده</div>' +
-      '<a class="hero" href="#/k/' + m.k + '"><div><div class="t">' + esc(m.t) + '</div>' +
+      '<a class="hero" data-k="' + m.k + '" href="#/k/' + m.k + '"><div><div class="t">' + esc(m.t) + '</div>' +
       '<div class="c">' + ar(m.count) + ' ذكر · ' + ar(m.acount) + ' بصوت</div></div><div class="go">ابدأ</div></a>' +
       '<div class="list">' + rows + '</div>' +
       '<a class="row searchrow" href="#/search"><div class="t">ابحث في الأذكار</div><div class="ch">‹</div></a>' +
       '<a class="creditslink" href="#/credits">المصادر والتراخيص</a></div>';
     bindTheme();
+    askFont();
   }
 
   function dhikr(key, i) {
-    var list = itemsOf(key), c = cats[key];
+    var c = cats[key];
+    if (!c) return home();
+    if (!items[key]) {
+      app.innerHTML = placeholder('جاري التحميل…', esc(c.t));
+      loadChunk(key).then(render, function () { fail('تعذر تحميل القسم', 'الاتصال ضعيف. أعد المحاولة.'); });
+      return;
+    }
+    var list = items[key];
     if (i < 0) i = 0;
     if (i > list.length - 1) i = list.length - 1;
     var it = list[i];
@@ -78,11 +168,9 @@
       '<button class="nav" id="next"' + (i === list.length - 1 ? ' disabled' : '') + '>‹</button>' +
       '</div></div>';
     bindTheme();
-    var back = document.getElementById('back');
-    back.onclick = function () { location.hash = '#/'; };
-    var prev = document.getElementById('prev'), next = document.getElementById('next');
-    prev.onclick = function () { if (i > 0) location.hash = '#/k/' + key + '?i=' + (i - 1); };
-    next.onclick = function () { if (i < list.length - 1) location.hash = '#/k/' + key + '?i=' + (i + 1); };
+    document.getElementById('back').onclick = function () { location.hash = '#/'; };
+    document.getElementById('prev').onclick = function () { if (i > 0) location.hash = '#/k/' + key + '?i=' + (i - 1); };
+    document.getElementById('next').onclick = function () { if (i < list.length - 1) location.hash = '#/k/' + key + '?i=' + (i + 1); };
     document.getElementById('count').onclick = function () {
       var cur2 = counts[it.id] || 0;
       if (cur2 >= rep) { counts[it.id] = 0; } else { counts[it.id] = cur2 + 1; }
@@ -96,31 +184,35 @@
       };
       if (cur === it.id && playing) lb.textContent = 'إيقاف';
     }
-    view = { kind: 'dhikr', key: key, i: i };
+    askFont();
   }
 
   function search(q) {
     q = (q || '').trim();
+    if (!allReady()) {
+      app.innerHTML = placeholder('جاري تحميل البحث…', 'يُحمَّل البحث كاملًا مرة واحدة.');
+      loadAll().then(render, function () { fail('تعذر تحميل البحث', 'الاتصال ضعيف. أعد المحاولة.'); });
+      return;
+    }
     var hits = [];
     if (q.length > 1) {
       var needle = q.replace(/[\u064B-\u0652\u0670\u06D6-\u06ED]/g, '');
-      D.chapters.forEach(function (ch) {
-        ch.items.forEach(function (it) {
+      D.categories.forEach(function (c) {
+        (items[c.k] || []).forEach(function (it) {
           var t = it.text.replace(/[\u064B-\u0652\u0670\u06D6-\u06ED]/g, '');
-          if (t.indexOf(needle) > -1) hits.push({ it: it, ch: ch });
+          if (t.indexOf(needle) > -1) hits.push({ it: it, c: c });
         });
       });
     }
     var body = hits.slice(0, 60).map(function (h) {
-      var owner = D.categories.filter(function (c) { return c.chapters.indexOf(h.ch.n) > -1; })[0];
-      var idx = itemsOf(owner.k).findIndex(function (x) { return x.id === h.it.id; });
-      return '<a class="hit" href="#/k/' + owner.k + '?i=' + idx + '"><div class="t">' + esc(h.it.text) + '</div>' +
-        '<div class="m">' + esc(owner.t) + '</div></a>';
+      var idx = items[h.c.k].findIndex(function (x) { return x.id === h.it.id; });
+      return '<a class="hit" href="#/k/' + h.c.k + '?i=' + idx + '"><div class="t">' + esc(h.it.text) + '</div>' +
+        '<div class="m">' + esc(h.c.t) + '</div></a>';
     }).join('');
     if (q.length > 1 && !hits.length) body = '<div class="empty">لا توجد نتيجة</div>';
     app.innerHTML = '<div class="wrap">' + header() +
       '<div class="sub">ابحث في الأذكار</div>' +
-      '<div class="searchbox"><input id="q" type="search" placeholder="اكتب كلمة" value="' + esc(q) + '" autofocus></div>' +
+      '<div class="searchbox"><input id="q" type="search" placeholder="اكتب كلمة" value="' + esc(q) + '"></div>' +
       '<div id="hits">' + body + '</div></div>';
     bindTheme();
     var inp = document.getElementById('q');
@@ -129,6 +221,7 @@
       clearTimeout(t);
       t = setTimeout(function () { location.hash = '#/search?q=' + encodeURIComponent(inp.value); }, 260);
     };
+    askFont();
   }
 
   function credits() {
@@ -159,17 +252,12 @@
     bindTheme();
   }
 
-  function bindTheme() {
-    var b = document.getElementById('theme');
-    if (b) b.onclick = function () { setTheme(theme === 'dark' ? 'light' : 'dark'); };
-  }
-
-  // audio
+  /* ---------- audio ---------- */
   function play(it) {
     if (!it.audio) return;
     stopAudio();
     cur = it.id;
-    queue = it.audio.f.map(function (f) { return (it.audio.t === 'm' ? M.ea : M.od) + f; });
+    queue = it.audio.f.map(function (f) { return (it.audio.t === 'm' ? D.meta.ea : D.meta.od) + f; });
     qi = 0;
     next();
   }
@@ -200,6 +288,7 @@
     if (queue.length) { playing = false; sync(); }
   });
 
+  /* ---------- router ---------- */
   function render() {
     var r = parse();
     if (r.q.get('theme')) setTheme(r.q.get('theme'));
@@ -210,6 +299,15 @@
     if (r.path === '/credits') return credits();
     home();
   }
+
+  /* warm the chunk on tap/hover so the next screen is already there */
+  function warm(ev) {
+    var el = ev.target && ev.target.closest ? ev.target.closest('[data-k]') : null;
+    if (el) loadChunk(el.getAttribute('data-k'));
+  }
+  document.addEventListener('pointerdown', warm, { passive: true });
+  document.addEventListener('mouseover', warm, { passive: true });
+
   window.addEventListener('hashchange', function () { stopAudio(); render(); });
   render();
 })();

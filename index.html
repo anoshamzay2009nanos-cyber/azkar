@@ -3,15 +3,42 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#FAF8F3">
 <title>أذكار</title>
 <meta name="description" content="أذكار الصباح والمساء والنوم وغيرها من حصن المسلم، مع عدّاد للتكرار.">
+<script>
+/* theme before first paint so a dark-theme user never sees a light flash */
+try {
+  var t = localStorage.getItem('azkar-theme');
+  if (t === 'dark') {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    var mc = document.querySelector('meta[name="theme-color"]');
+    if (mc) mc.setAttribute('content', '#0F1211');
+  }
+} catch (e) {}
+</script>
+<style>
+/* critical shell: paints instantly, before any other file arrives */
+:root{--bg:#FAF8F3;--fg:#1C1A17;--muted:#7A7468;--line:#E7E1D5;--accent:#1F4F42;color-scheme:light}
+[data-theme="dark"]{--bg:#0F1211;--fg:#E9E6DD;--muted:#93998F;--line:#232A27;--accent:#57CFB0;color-scheme:dark}
+html,body{background:var(--bg);color:var(--fg)}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,'Noto Sans Arabic',sans-serif;font-size:17px;direction:rtl;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+#boot{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--muted);font-size:15px;text-align:center;padding:0 24px}
+#boot .spin{width:26px;height:26px;border-radius:50%;border:2px solid var(--muted);border-top-color:transparent;animation:spin .9s linear infinite;opacity:.65}
+#boot .hint{font-size:12px;opacity:.8;max-width:260px;line-height:1.7}
+#boot button{margin-top:6px;font-family:inherit;font-size:14px;padding:9px 18px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--fg)}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%231F4F42'/><text x='32' y='45' font-size='36' text-anchor='middle' fill='%23F5F3EC' font-family='serif'>أ</text></svg>">
 <link rel="stylesheet" href="styles.css">
+<link rel="preload" href="app.js" as="script">
 </head>
 <body>
-<div id="app"></div>
+<div id="app"><div id="boot" role="status" aria-live="polite"><div class="spin"></div><div>جاري التحميل…</div><div class="hint">قد يستغرق بضع ثوانٍ على الاتصال البطيء.</div></div></div>
 <audio id="au" preload="none"></audio>
-<script src="data.js"></script>
-<script src="app.js"></script>
+<noscript><div style="padding:28px;text-align:center;line-height:1.8">هذا الموقع يحتاج تشغيل JavaScript لعرض الأذكار.</div></noscript>
+<script src="data-index.js" defer></script>
+<script src="app.js" defer></script>
 </body>
 </html>
