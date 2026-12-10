@@ -15,7 +15,7 @@ html,body{background:var(--bg);color:var(--fg)}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,'Noto Sans Arabic',sans-serif;
 direction:rtl;-webkit-font-smoothing:antialiased;font-size:17px}
 a{color:inherit;text-decoration:none}
-.wrap{max-width:560px;margin:0 auto;padding:0 20px 34px}
+.wrap{max-width:560px;margin:0 auto;padding:0 20px calc(34px + env(safe-area-inset-bottom,0px))}
 /* header */
 .top{display:flex;align-items:center;justify-content:space-between;padding:20px 0 4px}
 .brand{font-family:var(--serif);font-size:28px;line-height:1}
@@ -47,7 +47,7 @@ a{color:inherit;text-decoration:none}
 .dh main{flex:1;display:flex;align-items:center;padding:18px 0 10px}
 .txt{font-family:var(--serif);font-size:25px;line-height:2.05;text-align:center;width:100%}
 .txt .note{font-family:inherit;font-size:15px;color:var(--muted);display:block;margin-top:10px}
-.bar{padding:10px 0 22px;display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;bottom:0;background:linear-gradient(to top,var(--bg) 65%,transparent)}
+.bar{padding:10px 0 calc(52px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;bottom:0;background:linear-gradient(to top,var(--bg) 65%,transparent)}
 .nav{border:1px solid var(--pill-line);background:var(--card);color:var(--fg);border-radius:999px;width:52px;height:52px;font-size:20px;font-family:inherit;cursor:pointer;opacity:.95}
 .nav[disabled]{opacity:.3}
 .bigbtn{background:var(--accent);color:var(--on-accent);border:none;border-radius:999px;min-width:172px;height:66px;font-size:19px;font-weight:700;font-family:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}
