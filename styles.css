@@ -1,0 +1,400 @@
+@font-face {
+  font-family: "Amiri";
+  src: url("amiri.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --ground: #f4eee3;
+  --surface: #ffffff;
+  --surface-2: #fbf7ee;
+  --ink: #232019;
+  --muted: #6a6153;
+  --line: #e5dcc9;
+  --accent: #1f6b57;
+  --accent-soft: #e6f1ec;
+  --gold: #8a6a2a;
+  --gold-soft: #f7efdc;
+  --radius: 16px;
+  --base: 18px;
+}
+
+html[data-font="1"] { --base: 16.5px; }
+html[data-font="2"] { --base: 18px; }
+html[data-font="3"] { --base: 20.5px; }
+
+html[data-theme="dark"] {
+  --ground: #14171a;
+  --surface: #1d2226;
+  --surface-2: #22282c;
+  --ink: #ece7dc;
+  --muted: #a9a294;
+  --line: #333b40;
+  --accent: #74c9ac;
+  --accent-soft: #24332e;
+  --gold: #d6b878;
+  --gold-soft: #2c2820;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: "Noto Sans Arabic", "Noto Naskh Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+  font-size: var(--base);
+  line-height: 1.75;
+}
+
+.wrap { max-width: 760px; margin: 0 auto; padding: 0 12px; }
+
+/* ---------- top bar ---------- */
+
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--ground);
+  border-bottom: 1px solid var(--line);
+}
+
+.top-inner {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.brand {
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.settings { display: flex; gap: 6px; }
+
+.icon-btn {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 999px;
+  min-width: 42px;
+  min-height: 40px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+/* ---------- home ---------- */
+
+.hero { padding: 18px 0 4px; }
+
+.hero h1 {
+  font-size: 1.45rem;
+  line-height: 1.5;
+  margin: 0 0 6px;
+}
+
+.hero p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+
+.search-box { margin: 14px 0 16px; }
+
+.search-box input {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 14px;
+  padding: 13px 15px;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.search-box input::placeholder { color: var(--muted); }
+
+.cats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 10px;
+  margin: 0 0 18px;
+}
+
+.cat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 12px;
+  text-decoration: none;
+  color: var(--ink);
+  min-height: 112px;
+}
+
+.cat::before {
+  content: "";
+  display: block;
+  width: 28px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  opacity: 0.55;
+  margin: 0 0 10px;
+}
+
+.cat-title {
+  font-weight: 700;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.cat-sub {
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.cat-count {
+  margin-top: auto;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.all-link {
+  display: block;
+  text-align: center;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  padding: 11px;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 0.88rem;
+  margin: 0 0 10px;
+}
+
+.result {
+  display: block;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  text-decoration: none;
+  color: var(--ink);
+  margin: 0 0 9px;
+}
+
+.result-ch { display: block; color: var(--accent); font-size: 0.78rem; margin-bottom: 3px; }
+
+.result-text {
+  display: block;
+  font-family: "Amiri", "Noto Naskh Arabic", serif;
+  font-size: 1.12rem;
+  line-height: 1.9;
+}
+
+.hint { color: var(--muted); font-size: 0.88rem; margin: 6px 0 14px; }
+
+/* ---------- category / chapter ---------- */
+
+.head { padding: 16px 0 8px; }
+
+.back {
+  display: inline-block;
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 0.9rem;
+  margin: 0 0 8px;
+}
+
+.head h1 {
+  font-size: 1.35rem;
+  line-height: 1.55;
+  margin: 0 0 6px;
+}
+
+.head-meta { color: var(--muted); font-size: 0.85rem; margin: 0; }
+
+.filters {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 6px;
+}
+
+.filters button {
+  flex: 1 1 0;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 9px 10px;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.filters button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+
+.filter-note { color: var(--muted); font-size: 0.78rem; line-height: 1.7; margin: 2px 0 14px; }
+
+.chapter-head {
+  margin: 22px 0 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.chapter-head:first-of-type { border-top: 0; margin-top: 10px; }
+
+.chapter-head h2 {
+  font-size: 1.05rem;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.chapter-head span { color: var(--muted); font-size: 0.8rem; }
+
+.dhikr {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 14px 12px;
+  margin: 0 0 12px;
+}
+
+.dhikr.focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+
+.dhikr-text {
+  margin: 0 0 12px;
+  font-family: "Amiri", "Noto Naskh Arabic", "Traditional Arabic", serif;
+  font-size: 1.42rem;
+  line-height: 2.15;
+  font-weight: 400;
+}
+
+.dhikr-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+}
+
+.badge {
+  background: var(--gold-soft);
+  color: var(--gold);
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.tag {
+  border: 1px solid var(--line);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 0.78rem;
+}
+
+.ghost-btn {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.counter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 10px;
+  margin: 0 0 10px;
+}
+
+.count-btn {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #fff;
+  border-radius: 999px;
+  padding: 9px 24px;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.count-state {
+  flex: 1 1 auto;
+  text-align: center;
+  font-weight: 700;
+  font-size: 1.02rem;
+  color: var(--ink);
+  unicode-bidi: isolate;
+}
+
+.counter.done .count-btn { background: var(--surface); color: var(--accent); }
+.counter.done .count-state { color: var(--accent); }
+
+.ref {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.7;
+  border-top: 1px dashed var(--line);
+  padding-top: 8px;
+}
+
+.ref-label { display: inline-block; margin-inline-end: 6px; }
+
+.ref-text {
+  display: block;
+  color: var(--ink);
+  text-align: left;
+  unicode-bidi: isolate;
+  font-size: 0.72rem;
+  margin-top: 2px;
+}
+
+/* ---------- footer ---------- */
+
+.site-foot {
+  border-top: 1px solid var(--line);
+  margin-top: 24px;
+  padding: 16px 0 30px;
+}
+
+.site-foot p {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.8;
+}
+
+@media (min-width: 700px) {
+  .hero h1 { font-size: 1.65rem; }
+  .dhikr { padding: 20px 18px 14px; }
+  .dhikr-text { font-size: 1.55rem; }
+}
